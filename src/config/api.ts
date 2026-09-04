@@ -78,7 +78,13 @@ export const API = {
   // 上报PC工具文件信息（上传COS成功后调用）
   REPORT_PC_TOOL_FILE_INFO: `${API_BASE_URL}/vrmcsys/analysis/upgrade/reportPcToolFileInfo`,
   // 获取PC工具文件列表
-  GET_PC_TOOL_FILE_LIST: `${API_BASE_URL}/vrmcsys/analysis/upgrade/getPcToolFileList`
+  GET_PC_TOOL_FILE_LIST: `${API_BASE_URL}/vrmcsys/analysis/upgrade/getPcToolFileList`,
+  // 白名单/全量发布
+  ONLINE_UPGRADE_PC_TOOL: `${API_BASE_URL}/vrmcsys/analysis/upgrade/onlineUpgradePcTool`,
+  // 取消白名单/全量发布
+  OFFLINE_UPGRADE_PC_TOOL: `${API_BASE_URL}/vrmcsys/analysis/upgrade/offlineUpgradePcTool`,
+  // 编辑PC工具升级信息
+  EDIT_UPGRADE_PC_TOOL_INFO: `${API_BASE_URL}/vrmcsys/analysis/upgrade/editUpgradePcToolInfo`,
 };
 
 // 导出axios配置函数，方便统一处理请求头、错误处理等

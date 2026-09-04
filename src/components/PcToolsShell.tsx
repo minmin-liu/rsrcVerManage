@@ -11,9 +11,10 @@ type Props = {
   active: 'list' | 'manage';
   headerRight?: React.ReactNode;
   children: React.ReactNode;
+  contentPadding?: number | string;
 };
 
-export const PcToolsShell: React.FC<Props> = ({ active, headerRight, children }) => {
+export const PcToolsShell: React.FC<Props> = ({ active, headerRight, children, contentPadding = 24 }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -58,7 +59,7 @@ export const PcToolsShell: React.FC<Props> = ({ active, headerRight, children })
           <div style={{ color: 'rgba(255,255,255,0.85)' }}>{active === 'list' ? '版本列表' : '发布新版本'}</div>
           <div>{headerRight}</div>
         </Header>
-        <Content style={{ padding: 24, background: '#f5f7fb' }}>{children}</Content>
+        <Content style={{ padding: contentPadding, background: '#f5f7fb' }}>{children}</Content>
       </Layout>
     </Layout>
   );

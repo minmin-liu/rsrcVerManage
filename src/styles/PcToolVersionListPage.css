@@ -1,6 +1,7 @@
 .pcvml-content-inner {
-  max-width: 1500px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
 }
 
 .pcvml-card {
@@ -12,5 +13,14 @@
 .pcvml-table .ant-table-body {
   min-height: 520px; /* 约 10 行 * 52px */
   height: 520px;
+  overflow-x: hidden;
+}
+
+.pcvml-table .ant-table-cell {
+  padding: 8px 8px !important;
+}
+
+.pcvml-table .ant-btn-link {
+  padding-inline: 4px;
 }
 

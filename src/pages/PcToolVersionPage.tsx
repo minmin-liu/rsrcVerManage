@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Button, Card, Form, Input, message, Progress, Switch, Upload } from 'antd';
 import { InboxOutlined, LogoutOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API } from '../config/api';
 import { getFullPath } from '../config/constants';
@@ -14,6 +14,7 @@ type FormValues = {
   version: string;
   updateNotes: string;
   forceUpdate: boolean;
+  whites: string;
   file: any[];
 };
 
@@ -39,8 +40,27 @@ const getPlainFileName = (name: string) => {
   return parts[parts.length - 1] || name;
 };
 
+type EditRecord = {
+  id?: string | number | null;
+  name?: string;
+  url?: string;
+  size?: number;
+  md5?: string;
+  ver?: string;
+  note?: string;
+  forced?: number;
+  whites?: string;
+  status?: number;
+};
+
 const PcToolVersionPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const editRecord = (location.state as { mode?: string; record?: EditRecord } | null)?.record;
+  const isEdit = (location.state as { mode?: string } | null)?.mode === 'edit';
+  const editStatus = Number(editRecord?.status ?? -1);
+  const canEditVersion = !isEdit || editStatus === 0;
+  const canEditMeta = !isEdit || editStatus !== 3;
   const [submitting, setSubmitting] = useState(false);
   const [uploadPercent, setUploadPercent] = useState<number>(0);
   const cosRef = useRef<any>(null);
@@ -49,12 +69,13 @@ const PcToolVersionPage: React.FC = () => {
 
   const initialValues = useMemo<FormValues>(
     () => ({
-      version: '',
-      updateNotes: '',
-      forceUpdate: false,
+      version: editRecord?.ver ?? '',
+      updateNotes: editRecord?.note ?? '',
+      forceUpdate: !!editRecord?.forced,
+      whites: editRecord?.whites ?? '',
       file: [],
     }),
-    []
+    [editRecord]
   );
 
   const handleLogout = () => {
@@ -98,6 +119,52 @@ const PcToolVersionPage: React.FC = () => {
   };
 
   const onFinish = async (values: FormValues) => {
+    if (isEdit && !canEditMeta && !canEditVersion) {
+      message.warning('当前状态不可编辑');
+      return;
+    }
+
+    const version = (canEditVersion ? values.version : editRecord?.ver || values.version || '').trim();
+    const updateNotes = (canEditMeta ? values.updateNotes : editRecord?.note || values.updateNotes || '').trim();
+    const forceUpdate = canEditMeta ? !!values.forceUpdate : !!editRecord?.forced;
+    const whites = (canEditMeta ? values.whites : editRecord?.whites || values.whites || '').trim();
+
+    if (isEdit) {
+      const id = Number(editRecord?.id);
+      if (!Number.isFinite(id) || editRecord?.id === null || editRecord?.id === undefined || editRecord?.id === '') {
+        message.error('缺少条目ID，无法保存');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const resp = await axios.post(
+          API.EDIT_UPGRADE_PC_TOOL_INFO,
+          {
+            id,
+            ver: version,
+            note: updateNotes,
+            forced: forceUpdate ? 1 : 0,
+            whites,
+          },
+          {}
+        );
+        const { errCode, errMsg } = resp.data || {};
+        if (errCode === 0) {
+          message.success('保存成功');
+          form.resetFields();
+          navigate(getFullPath('pc-tools'));
+        } else {
+          message.error(errMsg || '保存失败');
+        }
+      } catch (e) {
+        console.error('编辑PC工具失败:', e);
+        message.error('保存失败，请稍后重试');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const fileItem = values.file?.[0];
     const fileObj: File | undefined = fileItem?.originFileObj;
     if (!fileObj) {
@@ -115,10 +182,6 @@ const PcToolVersionPage: React.FC = () => {
     setSubmitting(true);
     setUploadPercent(0);
     try {
-      const version = values.version.trim();
-      const updateNotes = values.updateNotes.trim();
-      const forceUpdate = !!values.forceUpdate;
-
       // 1) 获取临时密钥（拿到 bucket/region，同时注入 COS 客户端缓存，避免 SDK 立即二次拉取）
       const sts = await getCosTmpSecretFgn();
       const bucket = sts.bucket;
@@ -129,7 +192,7 @@ const PcToolVersionPage: React.FC = () => {
       cosRef.current = cos;
       const key = buildPcToolCosKey(plainName, '');
 
-      const putRes: any = await cos.uploadFile({
+      await cos.uploadFile({
         Bucket: bucket,
         Region: region,
         Key: key,
@@ -159,14 +222,15 @@ const PcToolVersionPage: React.FC = () => {
           md5,
           ver: version,
           note: updateNotes,
-          forced: forceUpdate ? 1 : 0
+          forced: forceUpdate ? 1 : 0,
+          whites,
         },
         {}
       );
 
       const { errCode, errMsg } = resp.data || {};
       if (errCode === 0) {
-        message.success('发布成功');
+        message.success('提交成功');
         form.resetFields();
         setUploadPercent(0);
         navigate(getFullPath('pc-tools'));
@@ -198,8 +262,8 @@ const PcToolVersionPage: React.FC = () => {
       }
     >
       <div className="pcvm-content-inner">
-        <Card className="pcvm-card" title="发布新版本">
-          {submitting ? (
+        <Card className="pcvm-card" title={isEdit ? '编辑版本' : '发布新版本'}>
+          {submitting && !isEdit ? (
             <div className="pcvm-progress">
               <div style={{ marginBottom: 8, color: 'rgba(0,0,0,0.65)' }}>上传进度</div>
               <Progress percent={uploadPercent} />
@@ -212,38 +276,44 @@ const PcToolVersionPage: React.FC = () => {
             onFinish={onFinish}
             requiredMark
           >
-              <Form.Item
-                label="PC工具文件"
-                name="file"
-                valuePropName="fileList"
-                getValueFromEvent={normFile}
-                rules={[
-                  {
-                    validator: async (_, fileList) => {
-                      if (!fileList || fileList.length === 0) throw new Error('请选择文件');
-                      if (fileList.length > 1) throw new Error('一次只能上传一个文件');
-                      const f: File | undefined = fileList?.[0]?.originFileObj;
-                      if (!f) throw new Error('文件不可用，请重新选择');
-                      const plainName = getPlainFileName(f.name);
-                      const err = validatePcToolFileName(plainName);
-                      if (err) throw new Error(err);
+              {isEdit ? (
+                <Form.Item label="PC工具文件">
+                  <Input value={editRecord?.name || '-'} disabled />
+                </Form.Item>
+              ) : (
+                <Form.Item
+                  label="PC工具文件"
+                  name="file"
+                  valuePropName="fileList"
+                  getValueFromEvent={normFile}
+                  rules={[
+                    {
+                      validator: async (_, fileList) => {
+                        if (!fileList || fileList.length === 0) throw new Error('请选择文件');
+                        if (fileList.length > 1) throw new Error('一次只能上传一个文件');
+                        const f: File | undefined = fileList?.[0]?.originFileObj;
+                        if (!f) throw new Error('文件不可用，请重新选择');
+                        const plainName = getPlainFileName(f.name);
+                        const err = validatePcToolFileName(plainName);
+                        if (err) throw new Error(err);
+                      },
                     },
-                  },
-                ]}
-              >
-                <Upload.Dragger
-                  maxCount={1}
-                  multiple={false}
-                  beforeUpload={beforeUpload}
-                  accept="*"
+                  ]}
                 >
-                  <p className="ant-upload-drag-icon">
-                    <InboxOutlined />
-                  </p>
-                  <p className="ant-upload-text">点击或拖拽文件到此处</p>
-                  <p className="ant-upload-hint">每次发布上传一个PC工具文件</p>
-                </Upload.Dragger>
-              </Form.Item>
+                  <Upload.Dragger
+                    maxCount={1}
+                    multiple={false}
+                    beforeUpload={beforeUpload}
+                    accept="*"
+                  >
+                    <p className="ant-upload-drag-icon">
+                      <InboxOutlined />
+                    </p>
+                    <p className="ant-upload-text">点击或拖拽文件到此处</p>
+                    <p className="ant-upload-hint">每次发布上传一个PC工具文件</p>
+                  </Upload.Dragger>
+                </Form.Item>
+              )}
 
               <Form.Item
                 label="版本号"
@@ -253,7 +323,7 @@ const PcToolVersionPage: React.FC = () => {
                   { max: 64, message: '版本号过长' },
                 ]}
               >
-                <Input placeholder="例如：1.0.0" />
+                <Input placeholder="例如：1.0.0" disabled={!canEditVersion} />
               </Form.Item>
 
               <Form.Item
@@ -264,11 +334,28 @@ const PcToolVersionPage: React.FC = () => {
                   { max: 2000, message: '更新说明过长' },
                 ]}
               >
-                <Input.TextArea placeholder="请输入本次更新内容" autoSize={{ minRows: 4, maxRows: 10 }} />
+                <Input.TextArea
+                  placeholder="请输入本次更新内容"
+                  autoSize={{ minRows: 4, maxRows: 10 }}
+                  disabled={!canEditMeta}
+                />
+              </Form.Item>
+
+              <Form.Item
+                label="白名单"
+                name="whites"
+                extra="填写 PC 工具序列号，多个以英文逗号分隔"
+                rules={[{ max: 4000, message: '白名单过长' }]}
+              >
+                <Input.TextArea
+                  placeholder="例如：SN001,SN002,SN003"
+                  autoSize={{ minRows: 3, maxRows: 8 }}
+                  disabled={!canEditMeta}
+                />
               </Form.Item>
 
               <Form.Item label="是否强制更新" name="forceUpdate" valuePropName="checked">
-                <Switch checkedChildren="强制" unCheckedChildren="非强制" />
+                <Switch checkedChildren="强制" unCheckedChildren="非强制" disabled={!canEditMeta} />
               </Form.Item>
 
               <div className="pcvm-actions">
@@ -279,8 +366,9 @@ const PcToolVersionPage: React.FC = () => {
                   type="primary"
                   htmlType="submit"
                   loading={submitting}
+                  disabled={isEdit && !canEditMeta && !canEditVersion}
                 >
-                  发布
+                  确认
                 </Button>
               </div>
           </Form>
