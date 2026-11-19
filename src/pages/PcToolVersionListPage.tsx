@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Space, Table, message } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Card, Modal, Space, Table, Tooltip, message } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
 import { LogoutOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -31,6 +32,67 @@ const STATUS_LABEL: Record<number, string> = {
   3: '已取消发布',
 };
 
+const formatWhitesHint = (whites?: string) => {
+  const text = (whites || '').trim();
+  return text ? `当前白名单：${text}` : '当前白名单：（空）';
+};
+
+const DEFAULT_COL_WIDTHS: Record<string, number> = {
+  name: 180,
+  size: 96,
+  ver: 120,
+  forced: 72,
+  note: 140,
+  status: 120,
+  ctime: 168,
+  time: 168,
+  actions: 240,
+};
+
+type ResizeHeaderProps = React.ThHTMLAttributes<HTMLTableCellElement> & {
+  width?: number;
+  onResize?: (width: number) => void;
+};
+
+const ResizableTitle: React.FC<ResizeHeaderProps> = (props) => {
+  const { onResize, width, children, style, ...rest } = props;
+  if (!width || !onResize) {
+    return (
+      <th {...rest} style={style}>
+        {children}
+      </th>
+    );
+  }
+  return (
+    <th {...rest} style={{ ...style, width, position: 'relative' }}>
+      {children}
+      <span
+        className="pcvml-col-resizer"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const startX = e.clientX;
+          const startW = width;
+          const onMove = (ev: MouseEvent) => {
+            onResize(Math.max(64, startW + ev.clientX - startX));
+          };
+          const onUp = () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+          };
+          document.body.style.cursor = 'col-resize';
+          document.body.style.userSelect = 'none';
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        }}
+      />
+    </th>
+  );
+};
+
 const PcToolVersionListPage: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -41,6 +103,11 @@ const PcToolVersionListPage: React.FC = () => {
   });
 
   const [actingKey, setActingKey] = useState<string | null>(null);
+  const [colWidths, setColWidths] = useState<Record<string, number>>(DEFAULT_COL_WIDTHS);
+
+  const setColWidth = useCallback((key: string, width: number) => {
+    setColWidths((prev) => ({ ...prev, [key]: width }));
+  }, []);
 
   const handleLogout = () => {
     sessionStorage.removeItem('token');
@@ -89,7 +156,9 @@ const PcToolVersionListPage: React.FC = () => {
   }, [fetchList]);
 
   const handleEdit = (record: Row) => {
-    navigate(getFullPath('pc-tools/new'), { state: { mode: 'edit', record } });
+    const id = getRecordId(record);
+    if (id === null) return;
+    navigate(getFullPath(`pc-tools/edit/${id}`), { state: { record } });
   };
 
   const getRecordId = (record: Row) => {
@@ -143,6 +212,27 @@ const PcToolVersionListPage: React.FC = () => {
     }
   };
 
+  const confirmOnlineFull = (record: Row) => {
+    Modal.confirm({
+      title: '确认全量发布？',
+      okText: '确认',
+      cancelText: '返回',
+      onOk: () => handleOnline(record, 2),
+    });
+  };
+
+  const confirmOffline = (record: Row, type: 1 | 2) => {
+    const isWhitelist = type === 1;
+    Modal.confirm({
+      title: isWhitelist ? '确认取消白名单发布？' : '确认取消发布？',
+      content: isWhitelist ? '将回到未发布。' : '取消后不可再修改，需重新创建。',
+      okText: '确认',
+      cancelText: '返回',
+      okButtonProps: { danger: true },
+      onOk: () => handleOffline(record, type),
+    });
+  };
+
   const renderActions = (record: Row) => {
     const acting = actingKey === record.key;
     const editBtn = (
@@ -154,9 +244,11 @@ const PcToolVersionListPage: React.FC = () => {
       return (
         <Space size={0} wrap>
           {editBtn}
-          <Button type="link" size="small" loading={acting} onClick={() => handleOnline(record, 1)}>
-            白名单发布
-          </Button>
+          <Tooltip title={formatWhitesHint(record.whites)}>
+            <Button type="link" size="small" loading={acting} onClick={() => handleOnline(record, 1)}>
+              白名单发布
+            </Button>
+          </Tooltip>
         </Space>
       );
     }
@@ -164,10 +256,12 @@ const PcToolVersionListPage: React.FC = () => {
       return (
         <Space size={0} wrap>
           {editBtn}
-          <Button type="link" size="small" loading={acting} onClick={() => handleOffline(record, 1)}>
-            取消白名单发布
-          </Button>
-          <Button type="link" size="small" disabled={acting} onClick={() => handleOnline(record, 2)}>
+          <Tooltip title={formatWhitesHint(record.whites)}>
+            <Button type="link" size="small" loading={acting} onClick={() => confirmOffline(record, 1)}>
+              取消白名单发布
+            </Button>
+          </Tooltip>
+          <Button type="link" size="small" disabled={acting} onClick={() => confirmOnlineFull(record)}>
             全量发布
           </Button>
         </Space>
@@ -177,7 +271,7 @@ const PcToolVersionListPage: React.FC = () => {
       return (
         <Space size={0} wrap>
           {editBtn}
-          <Button type="link" size="small" loading={acting} onClick={() => handleOffline(record, 2)}>
+          <Button type="link" size="small" loading={acting} onClick={() => confirmOffline(record, 2)}>
             取消发布
           </Button>
         </Space>
@@ -186,28 +280,66 @@ const PcToolVersionListPage: React.FC = () => {
     return '--';
   };
 
-  const columns = [
-    { title: '文件名', dataIndex: 'name', key: 'name', width: '16%', ellipsis: true },
-    { title: '大小(B)', dataIndex: 'size', key: 'size', width: '8%' },
-    { title: '版本号', dataIndex: 'ver', key: 'ver', width: '10%', ellipsis: true },
-    { title: '强制', dataIndex: 'forced', key: 'forced', width: '6%', render: (v: number) => (v ? '是' : '否') },
-    { title: '更新说明', dataIndex: 'note', key: 'note', width: '10%', ellipsis: true },
-    {
-      title: '发布状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: '9%',
-      render: (v: number) => STATUS_LABEL[v] ?? '-',
-    },
-    { title: '创建时间', dataIndex: 'ctime', key: 'ctime', width: '12%', ellipsis: true, render: (v: string) => v || '-' },
-    { title: '发布时间', dataIndex: 'time', key: 'time', width: '12%', ellipsis: true, render: (v: string) => v || '-' },
-    {
-      title: '操作',
-      key: 'actions',
-      width: '17%',
-      render: (_: unknown, record: Row) => renderActions(record),
-    },
-  ];
+  const columns: ColumnsType<Row> = useMemo(() => {
+    const withResize = (key: string, col: ColumnsType<Row>[number]) => ({
+      ...col,
+      width: colWidths[key],
+      onHeaderCell: () => ({
+        width: colWidths[key],
+        onResize: (w: number) => setColWidth(key, w),
+      }),
+    });
+    return [
+      withResize('name', { title: '文件名', dataIndex: 'name', key: 'name', ellipsis: true }),
+      withResize('size', {
+        title: '大小(MB)',
+        dataIndex: 'size',
+        key: 'size',
+        render: (v: number) => {
+          const mb = Number(v || 0) / (1024 * 1024);
+          if (!mb) return '0';
+          return mb >= 10 ? mb.toFixed(1) : mb.toFixed(2);
+        },
+      }),
+      withResize('ver', { title: '版本号', dataIndex: 'ver', key: 'ver', ellipsis: true }),
+      withResize('forced', {
+        title: '强制',
+        dataIndex: 'forced',
+        key: 'forced',
+        render: (v: number) => (v ? '是' : '否'),
+      }),
+      withResize('note', { title: '更新说明', dataIndex: 'note', key: 'note', ellipsis: true }),
+      withResize('status', {
+        title: '发布状态',
+        dataIndex: 'status',
+        key: 'status',
+        render: (v: number, record) => (
+          <Tooltip title={formatWhitesHint(record.whites)}>
+            <span>{STATUS_LABEL[v] ?? '-'}</span>
+          </Tooltip>
+        ),
+      }),
+      withResize('ctime', {
+        title: '创建时间',
+        dataIndex: 'ctime',
+        key: 'ctime',
+        ellipsis: true,
+        render: (v: string) => v || '-',
+      }),
+      withResize('time', {
+        title: '发布时间',
+        dataIndex: 'time',
+        key: 'time',
+        ellipsis: true,
+        render: (v: string, record) => (record.status === 0 || !v ? '-' : v),
+      }),
+      withResize('actions', {
+        title: '操作',
+        key: 'actions',
+        render: (_: unknown, record: Row) => renderActions(record),
+      }),
+    ];
+  }, [colWidths, setColWidth, actingKey]);
 
   return (
     <PcToolsShell
@@ -231,9 +363,12 @@ const PcToolVersionListPage: React.FC = () => {
         >
           <Table<Row>
             className="pcvml-table"
-            columns={columns as any}
+            columns={columns}
             dataSource={dataSource}
             rowKey="key"
+            components={{
+              header: { cell: ResizableTitle },
+            }}
             pagination={{
               current: pagination.current,
               pageSize: pagination.pageSize,
@@ -246,8 +381,7 @@ const PcToolVersionListPage: React.FC = () => {
             loading={loading}
             locale={{ emptyText: '暂无数据' }}
             tableLayout="fixed"
-            // 仅纵向滚动，避免出现左右滑动条
-            scroll={{ y: 52 * 10 }}
+            scroll={{ x: Object.values(colWidths).reduce((sum, w) => sum + w, 0), y: 52 * 10 }}
           />
         </Card>
       </div>

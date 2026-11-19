@@ -1,7 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Button, Card, Form, Input, message, Progress, Switch, Upload } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Card, Form, Input, Spin, message, Progress, Switch, Upload } from 'antd';
 import { InboxOutlined, LogoutOutlined } from '@ant-design/icons';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { API } from '../config/api';
 import { getFullPath } from '../config/constants';
@@ -53,11 +53,30 @@ type EditRecord = {
   status?: number;
 };
 
+const mapFileToEditRecord = (f: any): EditRecord => ({
+  id: f?.id ?? null,
+  name: f?.name ?? '-',
+  url: f?.url ?? '',
+  size: Number(f?.size ?? 0),
+  md5: f?.md5 ?? '',
+  ver: f?.ver ?? '',
+  note: f?.note ?? '',
+  forced: Number(f?.forced ?? 0),
+  whites: f?.whites ?? '',
+  status: Number(f?.status ?? -1),
+});
+
 const PcToolVersionPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const editRecord = (location.state as { mode?: string; record?: EditRecord } | null)?.record;
-  const isEdit = (location.state as { mode?: string } | null)?.mode === 'edit';
+  const { id: idParam } = useParams<{ id: string }>();
+  const isEdit = Boolean(idParam);
+  const editId = Number(idParam);
+  const stateRecord = (location.state as { record?: EditRecord } | null)?.record;
+  const [editRecord, setEditRecord] = useState<EditRecord | undefined>(
+    stateRecord && Number(stateRecord.id) === editId ? stateRecord : undefined
+  );
+  const [loadingRecord, setLoadingRecord] = useState(isEdit && !editRecord);
   const editStatus = Number(editRecord?.status ?? -1);
   const canEditVersion = !isEdit || editStatus === 0;
   const canEditMeta = !isEdit || editStatus !== 3;
@@ -66,6 +85,62 @@ const PcToolVersionPage: React.FC = () => {
   const cosRef = useRef<any>(null);
   const taskIdRef = useRef<string | null>(null);
   const [form] = Form.useForm<FormValues>();
+
+  useEffect(() => {
+    if (!isEdit) return;
+    if (!Number.isFinite(editId)) {
+      message.error('无效的条目ID');
+      navigate(getFullPath('pc-tools'));
+      return;
+    }
+    const applyRecord = (record: EditRecord) => {
+      setEditRecord(record);
+      form.setFieldsValue({
+        version: record.ver ?? '',
+        updateNotes: record.note ?? '',
+        forceUpdate: !!record.forced,
+        whites: record.whites ?? '',
+        file: [],
+      });
+    };
+    if (stateRecord && Number(stateRecord.id) === editId) {
+      applyRecord(stateRecord);
+      setLoadingRecord(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingRecord(true);
+    (async () => {
+      try {
+        const resp = await axios.post(API.GET_PC_TOOL_FILE_LIST, {}, {});
+        const { errCode, errMsg, data } = resp.data || {};
+        if (cancelled) return;
+        if (errCode !== 0) {
+          message.error(errMsg || '获取条目失败');
+          navigate(getFullPath('pc-tools'));
+          return;
+        }
+        const files = data?.files || [];
+        const found = files.find((f: any) => Number(f?.id) === editId);
+        if (!found) {
+          message.error('未找到对应条目');
+          navigate(getFullPath('pc-tools'));
+          return;
+        }
+        applyRecord(mapFileToEditRecord(found));
+      } catch (e) {
+        if (cancelled) return;
+        console.error('获取编辑条目失败:', e);
+        message.error('获取条目失败，请稍后重试');
+        navigate(getFullPath('pc-tools'));
+      } finally {
+        if (!cancelled) setLoadingRecord(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, editId, form, navigate, stateRecord]);
 
   const initialValues = useMemo<FormValues>(
     () => ({
@@ -130,8 +205,8 @@ const PcToolVersionPage: React.FC = () => {
     const whites = (canEditMeta ? values.whites : editRecord?.whites || values.whites || '').trim();
 
     if (isEdit) {
-      const id = Number(editRecord?.id);
-      if (!Number.isFinite(id) || editRecord?.id === null || editRecord?.id === undefined || editRecord?.id === '') {
+      const id = editId;
+      if (!Number.isFinite(id)) {
         message.error('缺少条目ID，无法保存');
         return;
       }
@@ -250,6 +325,7 @@ const PcToolVersionPage: React.FC = () => {
   return (
     <PcToolsShell
       active="manage"
+      headerTitle={isEdit ? '编辑版本' : '发布新版本'}
       headerRight={
         <>
           <Button type="text" onClick={handleBackToList} style={{ color: '#fff' }}>
@@ -263,12 +339,18 @@ const PcToolVersionPage: React.FC = () => {
     >
       <div className="pcvm-content-inner">
         <Card className="pcvm-card" title={isEdit ? '编辑版本' : '发布新版本'}>
+          {isEdit && loadingRecord ? (
+            <div style={{ textAlign: 'center', padding: '48px 0' }}>
+              <Spin />
+            </div>
+          ) : null}
           {submitting && !isEdit ? (
             <div className="pcvm-progress">
               <div style={{ marginBottom: 8, color: 'rgba(0,0,0,0.65)' }}>上传进度</div>
               <Progress percent={uploadPercent} />
             </div>
           ) : null}
+          {!(isEdit && loadingRecord) ? (
           <Form<FormValues>
             form={form}
             layout="vertical"
@@ -372,6 +454,7 @@ const PcToolVersionPage: React.FC = () => {
                 </Button>
               </div>
           </Form>
+          ) : null}
         </Card>
       </div>
     </PcToolsShell>

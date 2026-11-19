@@ -38,6 +38,14 @@ function App() {
           } 
         />
         <Route
+          path={getFullPath('pc-tools/edit/:id')}
+          element={
+            <PrivateRoute>
+              <PcToolVersionPage />
+            </PrivateRoute>
+          }
+        />
+        <Route
           path={getFullPath('')}
           element={<Navigate to={token ? getFullPath('pc-tools') : getFullPath('login')} replace />}
         />

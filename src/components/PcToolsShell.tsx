@@ -9,12 +9,13 @@ const { Title } = Typography;
 
 type Props = {
   active: 'list' | 'manage';
+  headerTitle?: string;
   headerRight?: React.ReactNode;
   children: React.ReactNode;
   contentPadding?: number | string;
 };
 
-export const PcToolsShell: React.FC<Props> = ({ active, headerRight, children, contentPadding = 24 }) => {
+export const PcToolsShell: React.FC<Props> = ({ active, headerTitle, headerRight, children, contentPadding = 24 }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -56,7 +57,9 @@ export const PcToolsShell: React.FC<Props> = ({ active, headerRight, children, c
             padding: '0 20px',
           }}
         >
-          <div style={{ color: 'rgba(255,255,255,0.85)' }}>{active === 'list' ? '版本列表' : '发布新版本'}</div>
+          <div style={{ color: 'rgba(255,255,255,0.85)' }}>
+            {headerTitle ?? (active === 'list' ? '版本列表' : '发布新版本')}
+          </div>
           <div>{headerRight}</div>
         </Header>
         <Content style={{ padding: contentPadding, background: '#f5f7fb' }}>{children}</Content>

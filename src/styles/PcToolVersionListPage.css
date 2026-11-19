@@ -13,7 +13,6 @@
 .pcvml-table .ant-table-body {
   min-height: 520px; /* 约 10 行 * 52px */
   height: 520px;
-  overflow-x: hidden;
 }
 
 .pcvml-table .ant-table-cell {
@@ -22,5 +21,20 @@
 
 .pcvml-table .ant-btn-link {
   padding-inline: 4px;
+}
+
+.pcvml-col-resizer {
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 1;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.pcvml-col-resizer:hover,
+.pcvml-col-resizer:active {
+  background: rgba(24, 144, 255, 0.35);
 }
 
