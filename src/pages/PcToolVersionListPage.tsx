@@ -4,8 +4,8 @@ import type { ColumnsType } from 'antd/es/table';
 import { LogoutOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { API } from '../config/api';
 import { getFullPath } from '../config/constants';
+import { VERSION_MODULES, type VersionModuleKey } from '../config/versionModules';
 import '../styles/PcToolVersionListPage.css';
 import { PcToolsShell } from '../components/PcToolsShell';
 
@@ -39,6 +39,7 @@ const formatWhitesHint = (whites?: string) => {
 
 const DEFAULT_COL_WIDTHS: Record<string, number> = {
   name: 180,
+  model: 96,
   size: 96,
   ver: 120,
   forced: 72,
@@ -93,8 +94,13 @@ const ResizableTitle: React.FC<ResizeHeaderProps> = (props) => {
   );
 };
 
-const PcToolVersionListPage: React.FC = () => {
+type Props = {
+  moduleKey?: VersionModuleKey;
+};
+
+const PcToolVersionListPage: React.FC<Props> = ({ moduleKey = 'pc-tools' }) => {
   const navigate = useNavigate();
+  const mod = VERSION_MODULES[moduleKey];
   const [loading, setLoading] = useState(false);
   const [dataSource, setDataSource] = useState<Row[]>([]);
   const [pagination, setPagination] = useState<{ current: number; pageSize: number }>({
@@ -118,7 +124,7 @@ const PcToolVersionListPage: React.FC = () => {
   const fetchList = useCallback(async () => {
     setLoading(true);
     try {
-      const resp = await axios.post(API.GET_PC_TOOL_FILE_LIST, {}, {});
+      const resp = await axios.post(mod.listApi, {}, {});
       const { errCode, errMsg, data } = resp.data || {};
       if (errCode !== 0) {
         message.error(errMsg || '获取列表失败');
@@ -143,13 +149,13 @@ const PcToolVersionListPage: React.FC = () => {
       }));
       setDataSource(rows);
     } catch (e) {
-      console.error('获取PC工具列表失败:', e);
+      console.error('获取版本列表失败:', e);
       message.error('获取列表失败，请稍后重试');
       setDataSource([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [mod.listApi]);
 
   useEffect(() => {
     fetchList();
@@ -158,7 +164,7 @@ const PcToolVersionListPage: React.FC = () => {
   const handleEdit = (record: Row) => {
     const id = getRecordId(record);
     if (id === null) return;
-    navigate(getFullPath(`pc-tools/edit/${id}`), { state: { record } });
+    navigate(getFullPath(`${mod.pathPrefix}/edit/${id}`), { state: { record } });
   };
 
   const getRecordId = (record: Row) => {
@@ -175,7 +181,7 @@ const PcToolVersionListPage: React.FC = () => {
     if (id === null) return;
     setActingKey(record.key);
     try {
-      const resp = await axios.post(API.ONLINE_UPGRADE_PC_TOOL, { id, type }, {});
+      const resp = await axios.post(mod.onlineApi, { id, type }, {});
       const { errCode, errMsg } = resp.data || {};
       if (errCode === 0) {
         message.success(type === 1 ? '白名单发布成功' : '全量发布成功');
@@ -184,7 +190,7 @@ const PcToolVersionListPage: React.FC = () => {
         message.error(errMsg || '发布失败');
       }
     } catch (e) {
-      console.error('发布PC工具失败:', e);
+      console.error('发布失败:', e);
       message.error('发布失败，请稍后重试');
     } finally {
       setActingKey(null);
@@ -196,7 +202,7 @@ const PcToolVersionListPage: React.FC = () => {
     if (id === null) return;
     setActingKey(record.key);
     try {
-      const resp = await axios.post(API.OFFLINE_UPGRADE_PC_TOOL, { id, type }, {});
+      const resp = await axios.post(mod.offlineApi, { id, type }, {});
       const { errCode, errMsg } = resp.data || {};
       if (errCode === 0) {
         message.success(type === 1 ? '已取消白名单发布' : '已取消发布');
@@ -205,7 +211,7 @@ const PcToolVersionListPage: React.FC = () => {
         message.error(errMsg || '取消发布失败');
       }
     } catch (e) {
-      console.error('取消发布PC工具失败:', e);
+      console.error('取消发布失败:', e);
       message.error('取消发布失败，请稍后重试');
     } finally {
       setActingKey(null);
@@ -291,6 +297,15 @@ const PcToolVersionListPage: React.FC = () => {
     });
     return [
       withResize('name', { title: '文件名', dataIndex: 'name', key: 'name', ellipsis: true }),
+      ...(mod.deviceModels?.length
+        ? [
+            withResize('model', {
+              title: '设备型号',
+              key: 'model',
+              render: () => mod.deviceModels![0],
+            }),
+          ]
+        : []),
       withResize('size', {
         title: '大小(MB)',
         dataIndex: 'size',
@@ -339,10 +354,11 @@ const PcToolVersionListPage: React.FC = () => {
         render: (_: unknown, record: Row) => renderActions(record),
       }),
     ];
-  }, [colWidths, setColWidth, actingKey]);
+  }, [colWidths, setColWidth, actingKey, mod.deviceModels]);
 
   return (
     <PcToolsShell
+      moduleKey={moduleKey}
       active="list"
       contentPadding="16px 12px"
       headerRight={
@@ -356,7 +372,7 @@ const PcToolVersionListPage: React.FC = () => {
           className="pcvml-card"
           title="版本列表"
           extra={
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(getFullPath('pc-tools/new'))}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(getFullPath(`${mod.pathPrefix}/new`))}>
               新建
             </Button>
           }

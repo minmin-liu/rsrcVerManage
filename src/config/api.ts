@@ -85,6 +85,16 @@ export const API = {
   OFFLINE_UPGRADE_PC_TOOL: `${API_BASE_URL}/vrmcsys/analysis/upgrade/offlineUpgradePcTool`,
   // 编辑PC工具升级信息
   EDIT_UPGRADE_PC_TOOL_INFO: `${API_BASE_URL}/vrmcsys/analysis/upgrade/editUpgradePcToolInfo`,
+  // 上报设备系统文件信息
+  REPORT_DVC_SYS_FILE_INFO: `${API_BASE_URL}/vrmcsys/analysis/upgrade/reportDvcSysFileInfo`,
+  // 获取设备系统文件列表
+  GET_DVC_SYS_FILE_LIST: `${API_BASE_URL}/vrmcsys/analysis/upgrade/getDvcSysFileList`,
+  // 设备系统白名单/全量发布
+  ONLINE_UPGRADE_DVC_SYS: `${API_BASE_URL}/vrmcsys/analysis/upgrade/onlineUpgradeDvcSys`,
+  // 设备系统取消白名单/全量发布
+  OFFLINE_UPGRADE_DVC_SYS: `${API_BASE_URL}/vrmcsys/analysis/upgrade/offlineUpgradeDvcSys`,
+  // 编辑设备系统升级信息
+  EDIT_UPGRADE_DVC_SYS_INFO: `${API_BASE_URL}/vrmcsys/analysis/upgrade/editUpgradeDvcSysInfo`,
 };
 
 // 导出axios配置函数，方便统一处理请求头、错误处理等

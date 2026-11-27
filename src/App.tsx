@@ -4,7 +4,6 @@ import PcToolVersionPage from './pages/PcToolVersionPage'
 import PcToolVersionListPage from './pages/PcToolVersionListPage'
 import {getFullPath}  from './config/constants';
 
-// 私有路由组件
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const token = sessionStorage.getItem('token')
   
@@ -25,7 +24,7 @@ function App() {
           path={getFullPath('pc-tools')} 
           element={
             <PrivateRoute>
-                <PcToolVersionListPage />
+                <PcToolVersionListPage moduleKey="pc-tools" />
               </PrivateRoute>
           } 
         />
@@ -33,7 +32,7 @@ function App() {
           path={getFullPath('pc-tools/new')} 
           element={
             <PrivateRoute>
-              <PcToolVersionPage />
+              <PcToolVersionPage moduleKey="pc-tools" />
             </PrivateRoute>
           } 
         />
@@ -41,7 +40,31 @@ function App() {
           path={getFullPath('pc-tools/edit/:id')}
           element={
             <PrivateRoute>
-              <PcToolVersionPage />
+              <PcToolVersionPage moduleKey="pc-tools" />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path={getFullPath('dvc-sys')}
+          element={
+            <PrivateRoute>
+              <PcToolVersionListPage moduleKey="dvc-sys" />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path={getFullPath('dvc-sys/new')}
+          element={
+            <PrivateRoute>
+              <PcToolVersionPage moduleKey="dvc-sys" />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path={getFullPath('dvc-sys/edit/:id')}
+          element={
+            <PrivateRoute>
+              <PcToolVersionPage moduleKey="dvc-sys" />
             </PrivateRoute>
           }
         />

@@ -3,11 +3,13 @@ import { Layout, Menu, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getFullPath } from '../config/constants';
+import { VERSION_MODULES, type VersionModuleKey } from '../config/versionModules';
 
 const { Sider, Content, Header } = Layout;
 const { Title } = Typography;
 
 type Props = {
+  moduleKey: VersionModuleKey;
   active: 'list' | 'manage';
   headerTitle?: string;
   headerRight?: React.ReactNode;
@@ -15,34 +17,60 @@ type Props = {
   contentPadding?: number | string;
 };
 
-export const PcToolsShell: React.FC<Props> = ({ active, headerTitle, headerRight, children, contentPadding = 24 }) => {
+const menuKeyOf = (pathname: string): VersionModuleKey => {
+  if (pathname.includes('/dvc-sys')) return 'dvc-sys';
+  return 'pc-tools';
+};
+
+export const PcToolsShell: React.FC<Props> = ({
+  moduleKey,
+  active,
+  headerTitle,
+  headerRight,
+  children,
+  contentPadding = 24,
+}) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const selectedKey = menuKeyOf(location.pathname) || moduleKey;
 
   const onClick: MenuProps['onClick'] = (e) => {
-    if (e.key === 'pc-tools/manage') navigate(getFullPath('pc-tools'));
+    const mod = VERSION_MODULES[e.key as VersionModuleKey];
+    if (mod) navigate(getFullPath(mod.pathPrefix));
   };
-
-  const selectedKeys = ['pc-tools/manage'];
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider width={220} theme="dark">
-        <div style={{ padding: '16px 16px 8px' }}>
-          <Title level={5} style={{ color: '#fff', margin: 0 }}>
+      <Sider width={236} theme="dark">
+        <div style={{ padding: '24px 20px 20px' }}>
+          <Title level={5} style={{ color: '#fff', margin: 0, lineHeight: 1.4, fontWeight: 600 }}>
             资源版本管理系统
           </Title>
-          <div style={{ color: 'rgba(255,255,255,0.65)', marginTop: 6, fontSize: 12 }}>{location.pathname}</div>
         </div>
         <Menu
           theme="dark"
           mode="inline"
           onClick={onClick}
-          selectedKeys={selectedKeys}
+          selectedKeys={[selectedKey]}
+          style={{
+            borderInlineEnd: 'none',
+            padding: '4px 8px 16px',
+            background: 'transparent',
+          }}
           items={[
             {
-              key: 'pc-tools/manage',
-              label: 'PC工具版本管理',
+              type: 'group',
+              label: ' ',
+              children: [
+                {
+                  key: 'pc-tools',
+                  label: VERSION_MODULES['pc-tools'].menuLabel,
+                },
+                {
+                  key: 'dvc-sys',
+                  label: VERSION_MODULES['dvc-sys'].menuLabel,
+                },
+              ],
             },
           ]}
         />
@@ -67,4 +95,3 @@ export const PcToolsShell: React.FC<Props> = ({ active, headerTitle, headerRight
     </Layout>
   );
 };
-

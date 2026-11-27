@@ -85,8 +85,14 @@ export const createCosClient = (initialSts?: NonNullable<CosTmpSecretResponse['d
 };
 
 export const buildPcToolCosKey = (plainFileName: string, version: string) => {
-  // 约定：PC 工具版本管理模块 Key 规则为 tools/pc/{时间戳}-{文件名}
-  void version; // 保留参数，避免调用处改动；此处不参与 Key 生成
-  return `tools/pc/${Date.now()}-${plainFileName}`;
+  // 约定：升级包目录 upg（upgrade），PC 工具为 upg/pc/{时间戳}-{文件名}
+  void version;
+  return `upg/pc/${Date.now()}-${plainFileName}`;
+};
+
+export const buildDvcSysCosKey = (plainFileName: string, version: string) => {
+  // 设备系统为 upg/dvc/{时间戳}-{文件名}
+  void version;
+  return `upg/dvc/${Date.now()}-${plainFileName}`;
 };
 

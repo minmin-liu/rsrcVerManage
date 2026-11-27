@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Form, Input, Spin, message, Progress, Switch, Upload } from 'antd';
+import { Button, Card, Form, Input, Select, Spin, message, Progress, Switch, Upload } from 'antd';
 import { InboxOutlined, LogoutOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { API } from '../config/api';
 import { getFullPath } from '../config/constants';
-import { buildPcToolCosKey, createCosClient, getCosTmpSecretFgn } from '../utils/cos';
+import { VERSION_MODULES, type VersionModuleKey } from '../config/versionModules';
+import { createCosClient, getCosTmpSecretFgn } from '../utils/cos';
 import { computeFileMd5 } from '../utils/hash';
 import '../styles/PcToolVersionPage.css';
 import { PcToolsShell } from '../components/PcToolsShell';
@@ -15,6 +15,7 @@ type FormValues = {
   updateNotes: string;
   forceUpdate: boolean;
   whites: string;
+  model?: string;
   file: any[];
 };
 
@@ -66,8 +67,13 @@ const mapFileToEditRecord = (f: any): EditRecord => ({
   status: Number(f?.status ?? -1),
 });
 
-const PcToolVersionPage: React.FC = () => {
+type Props = {
+  moduleKey?: VersionModuleKey;
+};
+
+const PcToolVersionPage: React.FC<Props> = ({ moduleKey = 'pc-tools' }) => {
   const navigate = useNavigate();
+  const mod = VERSION_MODULES[moduleKey];
   const location = useLocation();
   const { id: idParam } = useParams<{ id: string }>();
   const isEdit = Boolean(idParam);
@@ -90,7 +96,7 @@ const PcToolVersionPage: React.FC = () => {
     if (!isEdit) return;
     if (!Number.isFinite(editId)) {
       message.error('无效的条目ID');
-      navigate(getFullPath('pc-tools'));
+      navigate(getFullPath(mod.pathPrefix));
       return;
     }
     const applyRecord = (record: EditRecord) => {
@@ -100,6 +106,7 @@ const PcToolVersionPage: React.FC = () => {
         updateNotes: record.note ?? '',
         forceUpdate: !!record.forced,
         whites: record.whites ?? '',
+        model: defaultModel,
         file: [],
       });
     };
@@ -112,19 +119,19 @@ const PcToolVersionPage: React.FC = () => {
     setLoadingRecord(true);
     (async () => {
       try {
-        const resp = await axios.post(API.GET_PC_TOOL_FILE_LIST, {}, {});
+        const resp = await axios.post(mod.listApi, {}, {});
         const { errCode, errMsg, data } = resp.data || {};
         if (cancelled) return;
         if (errCode !== 0) {
           message.error(errMsg || '获取条目失败');
-          navigate(getFullPath('pc-tools'));
+          navigate(getFullPath(mod.pathPrefix));
           return;
         }
         const files = data?.files || [];
         const found = files.find((f: any) => Number(f?.id) === editId);
         if (!found) {
           message.error('未找到对应条目');
-          navigate(getFullPath('pc-tools'));
+          navigate(getFullPath(mod.pathPrefix));
           return;
         }
         applyRecord(mapFileToEditRecord(found));
@@ -132,7 +139,7 @@ const PcToolVersionPage: React.FC = () => {
         if (cancelled) return;
         console.error('获取编辑条目失败:', e);
         message.error('获取条目失败，请稍后重试');
-        navigate(getFullPath('pc-tools'));
+        navigate(getFullPath(mod.pathPrefix));
       } finally {
         if (!cancelled) setLoadingRecord(false);
       }
@@ -140,7 +147,11 @@ const PcToolVersionPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isEdit, editId, form, navigate, stateRecord]);
+  }, [isEdit, editId, form, navigate, stateRecord, mod.listApi, mod.pathPrefix]);
+
+  const deviceModels = mod.deviceModels || [];
+  const hasDeviceModel = deviceModels.length > 0;
+  const defaultModel = deviceModels[0] || 'D4';
 
   const initialValues = useMemo<FormValues>(
     () => ({
@@ -148,9 +159,10 @@ const PcToolVersionPage: React.FC = () => {
       updateNotes: editRecord?.note ?? '',
       forceUpdate: !!editRecord?.forced,
       whites: editRecord?.whites ?? '',
+      model: defaultModel,
       file: [],
     }),
-    [editRecord]
+    [editRecord, defaultModel]
   );
 
   const handleLogout = () => {
@@ -174,7 +186,7 @@ const PcToolVersionPage: React.FC = () => {
       cosRef.current = null;
       setSubmitting(false);
       setUploadPercent(0);
-      navigate(getFullPath('pc-tools'));
+      navigate(getFullPath(mod.pathPrefix));
     }
   };
 
@@ -203,6 +215,7 @@ const PcToolVersionPage: React.FC = () => {
     const updateNotes = (canEditMeta ? values.updateNotes : editRecord?.note || values.updateNotes || '').trim();
     const forceUpdate = canEditMeta ? !!values.forceUpdate : !!editRecord?.forced;
     const whites = (canEditMeta ? values.whites : editRecord?.whites || values.whites || '').trim();
+    const model = hasDeviceModel ? (values.model || defaultModel) : undefined;
 
     if (isEdit) {
       const id = editId;
@@ -213,7 +226,7 @@ const PcToolVersionPage: React.FC = () => {
       setSubmitting(true);
       try {
         const resp = await axios.post(
-          API.EDIT_UPGRADE_PC_TOOL_INFO,
+          mod.editApi,
           {
             id,
             ver: version,
@@ -227,12 +240,12 @@ const PcToolVersionPage: React.FC = () => {
         if (errCode === 0) {
           message.success('保存成功');
           form.resetFields();
-          navigate(getFullPath('pc-tools'));
+          navigate(getFullPath(mod.pathPrefix));
         } else {
           message.error(errMsg || '保存失败');
         }
       } catch (e) {
-        console.error('编辑PC工具失败:', e);
+        console.error('编辑失败:', e);
         message.error('保存失败，请稍后重试');
       } finally {
         setSubmitting(false);
@@ -243,7 +256,7 @@ const PcToolVersionPage: React.FC = () => {
     const fileItem = values.file?.[0];
     const fileObj: File | undefined = fileItem?.originFileObj;
     if (!fileObj) {
-      message.error('请选择要上传的PC工具文件');
+      message.error(`请选择要上传的${mod.fileLabel}`);
       return;
     }
 
@@ -265,7 +278,7 @@ const PcToolVersionPage: React.FC = () => {
       // 2) 直传 COS（大文件通过 SliceSize 自动分块上传）
       const cos = createCosClient(sts);
       cosRef.current = cos;
-      const key = buildPcToolCosKey(plainName, '');
+      const key = mod.buildCosKey(plainName, '');
 
       await cos.uploadFile({
         Bucket: bucket,
@@ -290,7 +303,7 @@ const PcToolVersionPage: React.FC = () => {
 
       // 4) 上传成功后，上报后端（取代旧 publish 接口）
       const resp = await axios.post(
-        API.REPORT_PC_TOOL_FILE_INFO,
+        mod.reportApi,
         {
           objectKey: key,
           size: fileObj.size,
@@ -299,6 +312,7 @@ const PcToolVersionPage: React.FC = () => {
           note: updateNotes,
           forced: forceUpdate ? 1 : 0,
           whites,
+          ...(model ? { model } : {}),
         },
         {}
       );
@@ -308,12 +322,12 @@ const PcToolVersionPage: React.FC = () => {
         message.success('提交成功');
         form.resetFields();
         setUploadPercent(0);
-        navigate(getFullPath('pc-tools'));
+        navigate(getFullPath(mod.pathPrefix));
       } else {
         message.error(errMsg || '上报失败（已上传至COS）');
       }
     } catch (e) {
-      console.error('发布PC工具失败:', e);
+      console.error('发布失败:', e);
       message.error('发布失败，请稍后重试');
     } finally {
       taskIdRef.current = null;
@@ -324,6 +338,7 @@ const PcToolVersionPage: React.FC = () => {
 
   return (
     <PcToolsShell
+      moduleKey={moduleKey}
       active="manage"
       headerTitle={isEdit ? '编辑版本' : '发布新版本'}
       headerRight={
@@ -359,12 +374,12 @@ const PcToolVersionPage: React.FC = () => {
             requiredMark
           >
               {isEdit ? (
-                <Form.Item label="PC工具文件">
+                <Form.Item label={mod.fileLabel}>
                   <Input value={editRecord?.name || '-'} disabled />
                 </Form.Item>
               ) : (
                 <Form.Item
-                  label="PC工具文件"
+                  label={mod.fileLabel}
                   name="file"
                   valuePropName="fileList"
                   getValueFromEvent={normFile}
@@ -392,10 +407,24 @@ const PcToolVersionPage: React.FC = () => {
                       <InboxOutlined />
                     </p>
                     <p className="ant-upload-text">点击或拖拽文件到此处</p>
-                    <p className="ant-upload-hint">每次发布上传一个PC工具文件</p>
+                    <p className="ant-upload-hint">{mod.uploadHint}</p>
                   </Upload.Dragger>
                 </Form.Item>
               )}
+
+              {hasDeviceModel ? (
+                <Form.Item
+                  label="设备型号"
+                  name="model"
+                  rules={[{ required: true, message: '请选择设备型号' }]}
+                >
+                  <Select
+                    disabled={isEdit}
+                    options={deviceModels.map((m) => ({ value: m, label: m }))}
+                    placeholder="请选择设备型号"
+                  />
+                </Form.Item>
+              ) : null}
 
               <Form.Item
                 label="版本号"
@@ -426,7 +455,7 @@ const PcToolVersionPage: React.FC = () => {
               <Form.Item
                 label="白名单"
                 name="whites"
-                extra="填写 PC 工具序列号，多个以英文逗号分隔"
+                extra={mod.whitesExtra}
                 rules={[{ max: 4000, message: '白名单过长' }]}
               >
                 <Input.TextArea
